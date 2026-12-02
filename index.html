@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Hospital Management System</title>
+<style>
+:root{--bg:#f5f7fa;--sf:#fff;--tx:#1b2430;--mu:#657080;--bd:#dde3ea;--ac:#0e7c86;--hi:#d64545;--md:#d98b1c;--lo:#2e9e5b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10161d;--sf:#18212b;--tx:#e6ebf1;--mu:#93a0b0;--bd:#2a3541;--ac:#3cc0cc;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:16px;display:flex;align-items:center;gap:10px}header h1{font-size:18px;margin:0}
+nav{display:flex;gap:6px;padding:0 16px 12px;overflow-x:auto}
+nav button{border:1px solid var(--bd);background:var(--sf);color:var(--tx);padding:8px 14px;border-radius:20px;cursor:pointer;white-space:nowrap;font:inherit}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{padding:0 16px 24px;max-width:960px;margin:auto}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.stat b{display:block;font-size:26px}.stat span,.mu{color:var(--mu);font-size:13px}
+label{display:block;font-size:13px;color:var(--mu)}input,select{width:100%;padding:8px;margin-top:3px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
+.btn{background:var(--ac);color:#fff;border:0;padding:10px 16px;border-radius:8px;cursor:pointer;font:inherit}.btn.g{background:transparent;color:var(--tx);border:1px solid var(--bd);padding:5px 10px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--bd);white-space:nowrap}
+.b{padding:2px 9px;border-radius:12px;color:#fff;font-size:12px}.High{background:var(--hi)}.Medium{background:var(--md)}.Low{background:var(--lo)}
+.bar{height:10px;background:var(--bd);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac)}
+.beds{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:10px}.beds i{height:22px;border-radius:4px;background:var(--lo)}.beds i.x{background:var(--hi)}
+.res{margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--bd)}
+h2{font-size:16px;margin:0 0 10px}.sec{display:none}.sec.on{display:block}
+</style></head><body>
+<header><span style="font-size:24px">🏥</span><h1>Smart Hospital Management System</h1></header>
+<nav id="nav"></nav>
+<main>
+<section class="sec" id="dash">
+ <div class="grid" id="stats"></div>
+ <div class="card" style="margin-top:14px"><h2>Bed occupancy</h2><div id="beds" class="beds"></div></div>
+ <div class="card"><h2>Risk distribution</h2><div id="dist"></div></div>
+</section>
+<section class="sec" id="pred">
+ <div class="card"><h2>AI risk assessment &amp; admission</h2>
+ <div class="f">
+  <label>Name<input id="n" placeholder="Patient name"></label>
+  <label>Age<input id="age" type="number" value="55"></label>
+  <label>Systolic BP<input id="sbp" type="number" value="130"></label>
+  <label>Glucose mg/dL<input id="glu" type="number" value="110"></label>
+  <label>BMI<input id="bmi" type="number" value="27"></label>
+  <label>Heart rate<input id="hr" type="number" value="80"></label>
+  <label>Prior admissions<input id="pri" type="number" value="1"></label>
+  <label>Smoker<select id="smk"><option value="0">No</option><option value="1">Yes</option></select></label>
+ </div>
+ <button class="btn" onclick="assess()">Predict risk</button>
+ <div id="res" class="res" style="display:none"></div></div>
+</section>
+<section class="sec" id="pts"><div class="card tw"><h2>Admitted patients</h2><div id="ptl"></div></div></section>
+<section class="sec" id="apt">
+ <div class="card"><h2>Book appointment</h2><div class="f">
+  <label>Patient<input id="an"></label>
+  <label>Doctor<select id="ad"><option>Dr. Rao (Cardiology)</option><option>Dr. Smith (General)</option><option>Dr. Chen (Endocrinology)</option><option>Dr. Patel (Emergency)</option></select></label>
+  <label>Date &amp; time<input id="at" type="datetime-local"></label></div>
+  <button class="btn" onclick="book()">Book</button></div>
+ <div class="card tw"><h2>Upcoming</h2><div id="apl"></div></div>
+</section>
+<section class="sec" id="mod"><div class="card"><h2>Model details</h2><p class="mu">Logistic regression trained in your browser on 1,500 synthetic patient records (80/20 split) using gradient descent. Demo only, not for clinical use.</p><div id="mi"></div></div></section>
+</main>
+<script>
+const TOT=20,$=id=>document.getElementById(id);
+let S={p:[],a:[]};
+try{S=JSON.parse(localStorage.getItem("shms"))||S}catch(e){}
+const save=()=>{try{localStorage.setItem("shms",JSON.stringify(S))}catch(e){}};
+// ---- ML model ----
+const FN=["Age","Systolic BP","Glucose","BMI","Heart rate","Smoker","Prior admits"];
+const norm=v=>[v[0]/50-1,(v[1]-120)/30,(v[2]-100)/40,(v[3]-25)/8,(v[4]-75)/20,v[5],(v[6]-1)/2];
+const sig=z=>1/(1+Math.exp(-z));
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const gauss=()=>Math.sqrt(-2*Math.log(rnd()+1e-9))*Math.cos(6.283*rnd());
+function gen(n){const T=[1.1,0.9,0.8,0.5,0.5,0.7,0.9];return Array.from({length:n},()=>{
+ const raw=[Math.min(95,Math.max(18,55+gauss()*17)),120+gauss()*18,105+gauss()*30,26+gauss()*5,76+gauss()*11,rnd()<.25?1:0,Math.max(0,Math.round(1+gauss()*1.2))];
+ const x=norm(raw);const z=x.reduce((s,v,i)=>s+v*T[i],-0.5);return{x,y:rnd()<sig(z)?1:0}})}
+const data=gen(1500),tr=data.slice(0,1200),te=data.slice(1200);
+let W=Array(7).fill(0),B=0;
+for(let e=0;e<400;e++){const gw=Array(7).fill(0);let gb=0;
+ for(const d of tr){const err=sig(d.x.reduce((s,v,i)=>s+v*W[i],B))-d.y;d.x.forEach((v,i)=>gw[i]+=err*v);gb+=err}
+ W=W.map((w,i)=>w-0.5*gw[i]/tr.length);B-=0.5*gb/tr.length}
+const prob=raw=>sig(norm(raw).reduce((s,v,i)=>s+v*W[i],B));
+const ACC=te.filter(d=>(sig(d.x.reduce((s,v,i)=>s+v*W[i],B))>.5?1:0)===d.y).length/te.length;
+const lvl=p=>p>=.65?"High":p>=.35?"Medium":"Low";
+// ---- UI ----
+const tabs=[["dash","Dashboard"],["pred","Risk &amp; Admit"],["pts","Patients"],["apt","Appointments"],["mod","ML Model"]];
+$("nav").innerHTML=tabs.map(t=>`<button data-t="${t[0]}" onclick="go('${t[0]}')">${t[1]}</button>`).join("");
+function go(t){document.querySelectorAll(".sec").forEach(s=>s.classList.toggle("on",s.id===t));
+ document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));render()}
+let last=null;
+function assess(){const raw=["age","sbp","glu","bmi","hr","smk","pri"].map(i=>+$(i).value);
+ if(raw.some(isNaN)){return}
+ const p=prob(raw),l=lvl(p);last={raw,p,l};
+ const tri=l==="High"?"Priority 1: immediate physician review, ICU/monitored bed.":l==="Medium"?"Priority 2: assessment within 1 hour, ward bed.":"Priority 3: routine care, outpatient follow-up.";
+ const r=$("res");r.style.display="block";
+ r.innerHTML=`<b>Predicted risk: ${(p*100).toFixed(1)}%</b> <span class="b ${l}">${l}</span><div class="bar" style="margin:8px 0"><i style="width:${p*100}%"></i></div><div>${tri}</div><br><button class="btn" onclick="admit()">Admit patient</button>`}
+function admit(){const n=$("n").value.trim()||"Patient "+(S.p.length+1);
+ if(S.p.length>=TOT){alert("No beds available");return}
+ S.p.push({n,age:last.raw[0],p:last.p,l:last.l,t:new Date().toLocaleString()});save();$("n").value="";go("pts")}
+function dis(i){S.p.splice(i,1);save();render()}
+function book(){const n=$("an").value.trim(),t=$("at").value;if(!n||!t)return;
+ S.a.push({n,d:$("ad").value,t});S.a.sort((a,b)=>a.t.localeCompare(b.t));save();$("an").value="";render()}
+function cx(i){S.a.splice(i,1);save();render()}
+function render(){
+ const c=l=>S.p.filter(p=>p.l===l).length;
+ $("stats").innerHTML=[["Patients",S.p.length],["High risk",c("High")],["Beds free",TOT-S.p.length],["Appointments",S.a.length]].map(s=>`<div class="card stat" style="margin:0"><b>${s[1]}</b><span>${s[0]}</span></div>`).join("");
+ $("beds").innerHTML=Array.from({length:TOT},(_,i)=>`<i class="${i<S.p.length?"x":""}"></i>`).join("");
+ $("dist").innerHTML=["High","Medium","Low"].map(l=>`<div style="margin:6px 0"><span class="mu">${l} (${c(l)})</span><div class="bar"><i style="width:${S.p.length?c(l)/S.p.length*100:0}%;background:var(--${l==="High"?"hi":l==="Medium"?"md":"lo"})"></i></div></div>`).join("");
+ $("ptl").innerHTML=S.p.length?`<table><tr><th>Name</th><th>Age</th><th>Risk</th><th>Level</th><th>Admitted</th><th></th></tr>${S.p.map((p,i)=>`<tr><td>${esc(p.n)}</td><td>${p.age}</td><td>${(p.p*100).toFixed(0)}%</td><td><span class="b ${p.l}">${p.l}</span></td><td>${p.t}</td><td><button class="btn g" onclick="dis(${i})">Discharge</button></td></tr>`).join("")}</table>`:'<p class="mu">No admitted patients yet. Use Risk &amp; Admit.</p>';
+ $("apl").innerHTML=S.a.length?`<table><tr><th>Patient</th><th>Doctor</th><th>When</th><th></th></tr>${S.a.map((a,i)=>`<tr><td>${esc(a.n)}</td><td>${a.d}</td><td>${a.t.replace("T"," ")}</td><td><button class="btn g" onclick="cx(${i})">Cancel</button></td></tr>`).join("")}</table>`:'<p class="mu">No appointments booked.</p>';
+ const mx=Math.max(...W.map(Math.abs));
+ $("mi").innerHTML=`<p><b>Test accuracy: ${(ACC*100).toFixed(1)}%</b> on ${te.length} held-out records</p>`+W.map((w,i)=>`<div style="margin:6px 0"><span class="mu">${FN[i]}: ${w.toFixed(2)}</span><div class="bar"><i style="width:${Math.abs(w)/mx*100}%"></i></div></div>`).join("")}
+function esc(s){return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+go("dash");
+</script></body></html>
